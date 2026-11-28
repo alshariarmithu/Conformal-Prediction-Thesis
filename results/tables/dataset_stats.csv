@@ -1,0 +1,13 @@
+group,split,non-neoplastic,benign,malignant,total
+G1,train,275,45,122,442
+G2,train,800,131,191,1122
+G3,train,378,24,50,452
+G1,val,30,5,14,49
+G2,val,89,14,21,124
+G3,val,42,3,6,51
+G1,cal,102,17,46,165
+G2,cal,296,48,71,415
+G3,cal,140,8,19,167
+G1,test,102,16,45,163
+G2,test,297,49,71,417
+G3,test,140,9,18,167

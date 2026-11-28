@@ -1,0 +1,12 @@
+numpy
+pandas
+scikit-learn
+matplotlib
+opencv-python
+scikit-image
+pyyaml
+tqdm
+requests
+mapie
+# CPU build of torch is installed separately:
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu

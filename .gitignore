@@ -1,0 +1,27 @@
+# Private planning notes
+Predefense_Implementation_Plan.md
+
+# Data (too large / not redistributable)
+data/raw/
+data/processed/
+
+# Reference repositories (read-only, not part of this project)
+external/
+
+# Model checkpoints
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
