@@ -43,7 +43,8 @@ python src/sanity_check.py        # conformal code checks (must all PASS)
 python src/train.py ...           # see docstring for Kaggle paths
 python src/export_probs.py ...    # -> results/probs/resnet50_seed42.npz
 # --- laptop ---
-python src/experiments.py all
+python src/ita.py                 # ITA estimates -> results/tables/ita_estimates.csv
+python src/experiments.py all     # base + noise + ita
 python src/plots.py
 ```
 

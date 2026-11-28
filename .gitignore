@@ -4,6 +4,7 @@ Predefense_Implementation_Plan.md
 # Data (too large / not redistributable)
 data/raw/
 data/processed/
+*.zip
 
 # Reference repositories (read-only, not part of this project)
 external/
@@ -13,6 +14,20 @@ checkpoints/
 *.pt
 *.pth
 *.ckpt
+
+# Sanity-check outputs on fake softmax (regenerate with: python src/sanity_check.py --write)
+*_fake.csv
+*_fake.png
+*_fake.pdf
+results/probs/fake.npz
+
+# Credentials and local settings
+kaggle.json
+.env
+.claude/settings.local.json
+
+# Logs
+*.log
 
 # Python
 __pycache__/

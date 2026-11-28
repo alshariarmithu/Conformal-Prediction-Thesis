@@ -129,10 +129,48 @@ def run_noise(r, cfg):
     return long, aggregate(long, by=["noise_model", "rho", "score", "view"])
 
 
+ITA_ESTIMATORS = {                     # column in ita_estimates.csv -> display name
+    "group_ita_patch": "ITA patch (literature)",
+    "group_ita_skin": "ITA skin-mask",
+    "group_ita_skin_tuned": "ITA skin-mask, tuned",
+}
+
+
+def run_ita(r, ita_csv):
+    """Mondrian calibrated on ITA-estimated groups, evaluated by true groups.
+    Marginal and Mondrian-with-true-groups are included as reference rows."""
+    ita = pd.read_csv(ita_csv).set_index("md5hash")
+    md5 = pd.Index(r.d["md5hash"].astype(str))
+    missing = ~md5.isin(ita.index)
+    if missing.any():
+        raise ValueError(f"{missing.sum()} rows of the softmax file have no ITA estimate")
+    g = r.d["group_idx"]
+    est = {col: ita.loc[md5, col].to_numpy(int) for col in ITA_ESTIMATORS}
+    rows = []
+    for s, cal, test in r.splits():
+        for score in r.scores:
+            sets = r.marginal(cal, test, score, s)
+            rows.append(r.eval(sets, test, g[test], method="Marginal", score=score,
+                               split=s, view="true"))
+            sets = r.mondrian(cal, test, g[cal], g[test], score, s)
+            rows.append(r.eval(sets, test, g[test], method="Mondrian (true groups)",
+                               score=score, split=s, view="true"))
+            for col, name in ITA_ESTIMATORS.items():
+                ga = est[col]
+                sets = r.mondrian(cal, test, ga[cal], ga[test], score, s)
+                rows.append(r.eval(sets, test, g[test], method=f"Mondrian ({name})",
+                                   score=score, split=s, view="true"))
+                rows.append(r.eval(sets, test, ga[test], method=f"Mondrian ({name})",
+                                   score=score, split=s, view="reported"))
+    long = pd.concat(rows, ignore_index=True)
+    return long, aggregate(long, by=["method", "score", "view"])
+
+
 # ----------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("which", choices=["base", "noise", "all"])
+    ap.add_argument("which", choices=["base", "noise", "ita", "all"])
+    ap.add_argument("--ita", default=ROOT / "results/tables/ita_estimates.csv")
     ap.add_argument("--probs", default=None)
     ap.add_argument("--tag", default="")
     ap.add_argument("--n-splits", type=int, default=None)
@@ -167,6 +205,16 @@ def main():
         piv = view.pivot_table(index=["noise_model", "view", "group"], columns="rho",
                                values="coverage_mean", sort=False)
         print(f"\n== Noise audit, Mondrian {r.scores[0].upper()} coverage ==")
+        print(piv.round(3).to_string())
+
+    if args.which == "ita" or (args.which == "all" and Path(args.ita).exists()):
+        long, summ = run_ita(r, args.ita)
+        long.to_csv(tables / f"ita_long{sfx}.csv", index=False)
+        summ.to_csv(tables / f"ita_summary{sfx}.csv", index=False)
+        piv = summ[summ.group != "all"].pivot_table(
+            index=["score", "method", "view"], columns="group",
+            values=["coverage_mean", "set_size_mean"], sort=False)
+        print("\n== ITA audit (Mondrian calibrated on ITA groups) ==")
         print(piv.round(3).to_string())
 
 
