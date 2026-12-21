@@ -1,0 +1,5 @@
+case,split,md5hash,fitz,group,true_label,probs,marginal_set,mondrian_set
+"Marginal misses, Mondrian covers (G1, malignant)",2,92f71aa41edaac6d11d0925d5ec994d9,2,G1,malignant,0.96 / 0.00 / 0.04,{non-neo.},"{non-neo., malignant}"
+"Marginal misses, Mondrian covers (G1)",2,be22e0c423de5d2529b57efb5bae7327,1,G1,non-neoplastic,0.18 / 0.01 / 0.80,{malignant},"{non-neo., malignant}"
+Both cover with one label (G3),0,5ff2e2cbcbb9f92610ec54dca324d149,5,G3,malignant,0.00 / 0.00 / 1.00,{malignant},{malignant}
+Both miss (G2),0,3c4fbff24b36b238ae017477e66ec37c,3,G2,non-neoplastic,0.48 / 0.51 / 0.01,{benign},{benign}

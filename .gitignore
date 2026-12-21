@@ -1,6 +1,14 @@
 # Private planning notes
 Predefense_Implementation_Plan.md
 
+# Thesis report (LaTeX sources, figures, PDF; kept local)
+report/
+presentation/
+
+# Presentation decks (kept local)
+*.ppt
+*.pptx
+
 # Data (too large / not redistributable)
 data/raw/
 data/processed/

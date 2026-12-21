@@ -55,7 +55,7 @@ Label mix per group (cal + test):
 | ResNet-50, ImageNet-pretrained, 15 epochs, AdamW 1e-4, cosine, class-weighted CE | Standard strong baseline; conformal prediction does not need a perfect model, only a fixed one. |
 | Light colour jitter only (no hue shift) | Heavy colour augmentation would change apparent skin tone, the very variable we study. |
 | Randomized APS / RAPS, seeded per split | Randomization gives exact (not conservative) coverage; seeding makes it reproducible. Same random draws for all methods within a split, so comparisons are paired. |
-| RAPS k_reg = 1, λ = 0.1 | With K = 3 the penalty only affects the 3rd label; fixed a priori, not tuned. ❓ tune later. |
+| RAPS k_reg = 1, λ = 0.1 | Fixed a priori, not tuned. With k_reg = 1 the penalty is λ·max(0, rank − 1), so it hits the **2nd and 3rd** labels (λ and 2λ), not only the 3rd (corrected 2026-12-03). ❓ tune later. |
 | Mondrian CP written ourselves | It is short; Lu et al. code used only to cross-check. |
 | Always evaluate by TRUE group | Core of the thesis: a method calibrated on noisy groups must be judged on the groups patients really belong to. |
 
@@ -63,7 +63,7 @@ Label mix per group (cal + test):
 
 ## 3. Results
 
-### 3.1 Training ✅ (Kaggle T4, best checkpoint = epoch 8, val acc 0.906)
+### 3.1 Training ✅ (Kaggle T4, best checkpoint = epoch index 8 = the **9th** epoch, val acc 0.906)
 | Split | n | Overall | G1 | G2 | G3 |
 |---|---|---|---|---|---|
 | cal + test | 1494 | **85.9%** | 80.2% | 86.4% | 90.4% |
@@ -253,6 +253,33 @@ show the committee *why* it fails. ❓ Lesion pixels are not excluded in the ski
 
 ---
 
+### 3.5 Extra checks done while writing the report ✅ (2026-12-03)
+- **Empty sets** (randomized scores allow them; counted as misses, size 0): Marginal APS 2.7%,
+  Mondrian APS 2.9%, Marginal RAPS 0.5%, Mondrian RAPS 1.0% of test patients (`base_long.csv`).
+  **Why:** a very confident top label with small U gives score 1 − U·p > q̂. Plan: non-randomized ablation.
+- **Per-split worst-group coverage / gap are NOT better for Mondrian** (worst group APS 0.878 marginal vs
+  0.879 Mondrian; gap 0.048 vs 0.056). **Why:** equalized coverage is a guarantee in expectation; with
+  164 G1 test images the sampling sd alone is √(0.09/164) ≈ 0.023, so one split is noisy. Means per group
+  are corrected. Say this if asked "why is the gap not smaller?". Report: §4.5.3.
+- **Splits with true G1 coverage < 85%** (symmetric noise, ρ 0 → 0.4): APS 10% → 25%, RAPS 5% → 35%
+  (the old "10% → 25%" in §3.3 is the APS number).
+- **Coverage decomposition (report Prop. 3.1):** for non-differential noise,
+  cov_g = Σ_h M_gh F_g(q_h); loss = M_gg[F_g(q*_g) − F_g(q_g)] (own threshold contaminated)
+  + Σ_{h≠g} M_gh[F_g(q*_g) − F_g(q_h)] (other groups' thresholds) ≤ (1−α) − F_g(min q*).
+  Explains: hardest group loses; G1 loses under asymmetric noise via the first term only;
+  heavy noise → marginal (symmetric, 3 groups: exactly at ρ = 2/3). Starting point for RQ2.
+- **Qualitative examples** (`src/qualitative.py`, figures `qual_sets`, `qual_ita_patches`):
+  a G1 malignant lesion with p(malignant) = 0.04 is missed by Marginal ({non-neo.}) but covered by
+  Mondrian ({non-neo., malignant}); patch-ITA on type V images samples a blue sheet (ITA 176°), white
+  cloth, a white bed sheet → all assigned G1. Resolves the ❓ in §3.4 about showing patch locations.
+  (2026-12-08) Third panel replaced at the user's request: `a468181a…` (torso, patch 88°, skin-mask
+  17°) excluded via `EXCLUDE` in `ita_patch_examples`; next-ranked `d95bb616…` (lower legs on white
+  sheet, patch 88°, skin-mask −29°) used instead. Skin-mask range in the figure is now −29° to 9°.
+  Copied to `report/figures/`. Slide deck rebuilt the same day (`node build_deck.js` with
+  NODE_PATH → pptxgenjs + jszip, APPLY_THEME → pptx skill's `scripts/apply_theme.js`); theme kept,
+  30 slides, validator passed, new figure confirmed embedded.
+- Split-0 APS thresholds: marginal 0.953; Mondrian G1 0.964, G2 0.948, G3 0.951 (G1 highest, as expected).
+
 ## 4. Limitations to state
 
 - Single-source subset (Atlas only, 23% of Fitzpatrick17k); DermaAmin images unavailable.
@@ -329,3 +356,50 @@ show the committee *why* it fails. ❓ Lesion pixels are not excluded in the ski
   ❓ Their CSV's integer `label` column has 9 classes (`nine_partition_label`), and their `dataset.py` reads
   `example['label']`. Their code may have trained a 9-class model even though the paper says 3 categories.
   This is not settled; our 3-class choice follows the paper text.
+- **2026-12-03** Pre-defense report written in LaTeX following `report/CSE_4000_Report_Template.pdf`
+  (`report/main.tex`, chapters in `report/chapters/`, 64 pages, builds with `latexmk -pdf`). Placeholders
+  in red: thesis no., supervisor, date, KUET logo (`report/figures/kuet_logo.png`), two budget estimates.
+  Added `src/qualitative.py` (§3.5). Corrected the RAPS-penalty note (§2) and best epoch (§3.1).
+- **2026-12-04** Report open issues (Gantt timing, thesis no., budget, reference check, …) are
+  tracked in `report/note.md`; left as they are for now.
+- **2026-12-05** Pre-defense deck built: `presentation/Predefense_FairCP_SkinTone.pptx` (generator
+  `presentation/build_deck.js`). 22 main slides + 8 backup (B1 why 3 groups, B2 RAPS base, B3 training/recall,
+  B4 asymmetric noise, B5 ITA distribution, B6 empty sets/per-split gap, B7 design decisions, B8 references).
+  Main map: 3 motivation · 4 CP primer · 5 hidden problem · 6 gap table · 7 RQs · 8 pipeline · 9 dataset ·
+  10 RQ1 design · 11 classifier · 12 base repro · 13 example sets · 14 RQ1a noise · 15–17 RQ1b ITA · 18 Prop. 3.1 ·
+  19 limitations · 20 RQ2–RQ4 · 21 conclusion · 22 Q&A. Interactive: clickable outline cards, footer section
+  chips on every slide, Q&A tiles → backups with "Back to Q&A"; click-reveal of the "actual coverage" on slides 5
+  and 14; speaker notes on every slide. New number used on B6 (from `base_summary.csv`): per-split worst-group
+  coverage RAPS 0.861 marginal vs 0.873 Mondrian, gap 0.067 vs 0.062 (§3.5 only gave APS).
+- **2026-12-05** Reference cheat sheet + online reference check: `report/references_cheatsheet.md`.
+  All 35 papers exist and the metadata is right. Completed bib details for Einbinder, Sesia, Bairaktari.
+  **Open (not yet fixed in the report):** (1) ch2 overstates Kalb 2023: it compares 4 ITA methods with each other on
+  ISIC18, not against annotated skin types; (2) Groh 2022 "on Fitzpatrick17k" is not confirmed; (3) ch2 leaves out Cresswell
+  2025's key finding that equalized coverage *increased* disparate impact in user studies (likely committee question:
+  answer with our own set-size results); (4) Gibbs 2023 is now in JRSS-B 2025, confirm and update. Suggested
+  rewrites are in the cheat sheet.
+- **2026-12-08** Deck restyled to match `presentation/Reference_PhD-defense-slide-final-HOSSAIN.pptx`
+  (Beamer look): black section strip with clickable progress dots (Introduction / Method / Results /
+  Conclusion), teal full-width title bar with title + subtitle, Montserrat, framed figures with numbered
+  "Fig. N" / "Table N" captions, navy/lavender blocks, date · short title · n/N footer. **Why:** the user asked
+  for the reference deck's look, kept clean. Content unchanged; new "Results: key points" slide (19);
+  references moved into the main deck (23); "Thank you for your attention" slide (24) with links to the
+  appendix A1–A7 (old B1–B7). 24 main + 7 appendix slides; validator passed; checked in PowerPoint renders.
+  Old generator and deck kept in `presentation/_old/`. Build: `NODE_PATH` → pptxgenjs + jszip,
+  `APPLY_THEME` → pptx skill's `scripts/apply_theme.js`, then `node presentation/build_deck.js`.
+- **2026-12-08** Added a **Background** section (slides 3–9) for a general audience, right after Contents:
+  prediction sets (toy softmax 0.55 / 0.10 / 0.35), split conformal prediction + coverage guarantee, APS/RAPS
+  nonconformity scores (toy q̂ = 0.92), Marginal CP (illustration, not our data), Mondrian CP (ends on the
+  key assumption "group known and correct" → leads into the problem), Fitzpatrick scale + G1–G3 pooling, ITA
+  (L*–b* diagram, formula, Kinyanjui thresholds as in `src/ita.py`). **Why:** the user wants attendees to
+  learn the terms before the problem. The old "Conformal prediction" primer slide in Introduction was removed
+  (now covered). References +4: Vovk et al. 2005, Shafer & Vovk 2008, Fitzpatrick 1988, Chardon et al. 1991.
+  Deck: 30 main + 7 appendix slides. `DECK_OUT` env var sets the output path.
+- **2026-12-10** Report Ch. 4: Tables 4.14 (objectives) and 4.15 (budget) now sit in one `table[p]` float,
+  each followed by a short explanatory paragraph (all 5 pre-defense objectives met, RQ1 answered, RQ2–RQ4
+  next; every item free, printing is the only cost). **Why:** the report standard needs text with every table,
+  and the user wanted it on the same page without overflow. Verified: page 26 (PDF p. 37) holds both tables
+  and both paragraphs.
+- **2026-12-10** Report Ch. 6 (p. 29): added a paragraph under 6.1 (explains P1–P4, P7 in prose) and under 6.2
+  (A1–A4) to fill the half-empty chapter-opening page. **Why:** report standard wants text with every table;
+  the tables float to p. 30. Verified: both paragraphs on p. 29, tables unchanged on p. 30.

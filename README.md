@@ -46,6 +46,16 @@ python src/export_probs.py ...    # -> results/probs/resnet50_seed42.npz
 python src/ita.py                 # ITA estimates -> results/tables/ita_estimates.csv
 python src/experiments.py all     # base + noise + ita
 python src/plots.py
+python src/qualitative.py         # example prediction sets + ITA patch locations
+```
+
+## Report
+
+The pre-defense report (LaTeX, KUET CSE 4000 template) is in `report/`:
+
+```powershell
+cd report
+latexmk -pdf main.tex
 ```
 
 Dataset used: 3,734 images with known skin type (all from Atlas Dermatológico;
