@@ -459,3 +459,29 @@ show the committee *why* it fails. ❓ Lesion pixels are not excluded in the ski
   The pre-defense 3-group splits and results need the old code (commit f77e116).
   **To do:** plots and qualitative figures for 6 types, and a "neighbouring type" noise model.
   **Where:** report Dataset + Method (grouping); paper motivation (label disagreement).
+- **2026-12-30** Full dataset verified on Kaggle ✅ (run by the user): 16,577 / 16,577 images resized, 0 failed; all 16,012 with a
+  known skin type usable. Splits: train 8,646 / val 961 / cal 3,202 / test 3,203, balanced by 6 types × label.
+  Smallest cells: type VI has 9 benign and 12 malignant images in cal (same in test). Always predicting
+  non-neoplastic would score 73.0%, so accuracy must be compared with that. **Where:** report Dataset section.
+- **2026-12-30** Full-data model trained ✅ (Kaggle GPU, ResNet-50, 15 epochs; best = 13th epoch, val acc 0.830; train acc 0.984 there, so it overfits).
+  Accuracy on cal + test (n = 6,405): **82.4%**; I 78.0, II 81.3, III 82.9, IV 85.3, V 85.2, VI 88.6. Cal 82.1 vs test 82.7: they agree.
+  Gain over always answering non-neoplastic (73.0% overall): I +8.5, II +10.7, III +11.0, IV +9.4, **V +5.2, VI +5.1**.
+  **Finding:** raw accuracy is highest on type VI, but the gain is smallest on V and VI (label mix, as in §3.1).
+  **ITA vs reference type (exact match, 16,012 images):** patch 27.2%, skin-mask 24.8%, tuned patch 29.8%, tuned skin-mask 34.6%.
+  Always guessing type II would match 30.0%, so untuned ITA is worse than that. The reference labels are themselves uncertain.
+  **Where:** report Results (accuracy table, ITA table).
+- **2026-12-30** Base experiment on the full data, 6 types ✅ (20 splits, α = 0.1; `results/tables/base_summary_full.csv`).
+  Marginal APS coverage I–VI: 88.2 / 88.4 / 89.6 / 92.1 / 90.5 / 92.8 (all 89.6). Mondrian APS: 90.0 / 89.6 / 89.0 / 89.8 / 90.4 / 91.8 (all 89.7).
+  Highest minus lowest mean coverage: APS 4.6 → 2.8 points, RAPS 5.7 → 1.9.
+  **Finding:** marginal CP under-covers the *lightest* types (I, II), by about 2 points, and over-covers IV and VI. Same direction as
+  the pre-defense result. Mondrian fixes I and II at the cost of larger sets (type I 1.43 → 1.52, II 1.36 → 1.42) and smaller sets for IV and VI.
+  **Why (likely):** types I and II have the lowest accuracy (78.0, 81.3); VI is 83.5% non-neoplastic, the easy class.
+  **Caution:** the gap is small; type VI varies by ±3 points between splits. Do not claim that dark skin is under-covered.
+  **Where:** report Results (base reproduction).
+  **Important:** *within one split* the best-minus-worst gap is NOT clearly smaller with Mondrian: APS 5.5 → 5.6 points (smaller in 11 / 20
+  splits), RAPS 6.4 → 5.7 (14 / 20). Mondrian removes the systematic error (types I and II are below 90% in 18–20 of 20 splits with marginal), but its
+  per-type thresholds use fewer images, so they are noisier. Report both views; do not claim "Mondrian halves the gap" from the averages alone.
+- **2026-12-30** Old 3-group model data deleted; the full-data model now uses the normal file names (no `_full`): `results/probs/*resnet50_seed42*`,
+  `data/splits/`, `ita_estimates.csv`, `base_*.csv`, `dataset_stats.csv`, `checkpoints/resnet50_seed42/best.pt`.
+  To be made again with 6 types: `noise_*.csv`, `ita_long/summary.csv`, `qual_*.csv` and all of `results/figures/`.
+  Old versions are in git: commit f77e116 (branch `main`).
