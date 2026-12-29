@@ -4,7 +4,7 @@ Running log for the pre-defense slides and the report. Each entry says **what** 
 **why** it happens and **where** it goes (slide / report section).
 Status tags: ✅ verified from our data · 🔶 expected, not yet confirmed · ❓ open question.
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-12-24_
 
 ---
 
@@ -403,3 +403,59 @@ show the committee *why* it fails. ❓ Lesion pixels are not excluded in the ski
 - **2026-12-10** Report Ch. 6 (p. 29): added a paragraph under 6.1 (explains P1–P4, P7 in prose) and under 6.2
   (A1–A4) to fill the half-empty chapter-opening page. **Why:** report standard wants text with every table;
   the tables float to p. 30. Verified: both paragraphs on p. 29, tables unchanged on p. 30.
+- **2026-12-24** Requested the full Fitzpatrick17k image set through the official request form
+  (resolves the ❓ in the 2026-11-29 entry; waiting for the link). **Why:** the full set (~16k images)
+  allows the 6-type analysis and a stronger G3, and removes the "23% single-source subset" limitation
+  reviewers would attack. Next: request DDI (Stanford AIMI research-use agreement) as the RQ3 gold
+  set and external test; follow up by email if no reply by ~2026-12-31. Publication target:
+  MICCAI 2027 (deadline 2027-02-25, 23:59 PT); results to be frozen by ~2027-01-28.
+- **2026-12-24** Read DDI's official loader code (from their GitHub; data not downloaded yet, 🔶 until
+  `ddi_metadata.csv` is checked). Download page: Stanford AIMI
+  (https://stanfordaimi.azurewebsites.net/datasets/35866158-8196-48d8-87bf-50dca81df965).
+  (1) Skin tone is given only as **12 / 34 / 56**, the same pooling as our G1/G2/G3, which is a
+  further reason for 3 groups (add to Q&A §5). (2) Diagnosis is **binary benign / malignant**, with no
+  non-neoplastic class, so our 3-class model needs a binary mapping on DDI
+  (p_mal vs p_nn + p_benign). For RQ3's gold set only the true skin tone is needed, so DDI works there
+  directly. ❓ The DDI clinic's photos differ from Fitzpatrick17k's, so M estimated on DDI may not transfer;
+  state this as a limitation or test it. Do not reuse their loader as-is: `path.split("/")` fails on
+  Windows paths, and `subset()` assumes the CSV row order matches the sorted file order. Write our own
+  `src/ddi.py`.
+- **2026-12-24** DDI downloaded ✅. The Stanford AIMI download came as `.circ`, but it is a normal ZIP
+  (starts with `PK`), so it was renamed to `.zip` and extracted to `data/raw/DDI/`
+  (656 PNGs in a flat folder plus `ddi_metadata.csv`). Columns: `DDI_ID, DDI_file, skin_tone (12/34/56),
+  malignant (True/False), disease` (78 diseases). Counts (benign / malignant):
+  G1 159 / 49 (208), G2 167 / 74 (241), G3 159 / 48 (207).
+  **Finding:** groups are almost balanced and the malignant share is similar (24% / 31% / 23%), so
+  DDI largely **removes the group–label confound** of our Fitzpatrick17k subset (§1.3). That makes it
+  useful for a cleaner skin-tone effect. ❓ Some of the 78 diseases may be non-neoplastic: check this
+  by mapping disease names to the Fitzpatrick17k `three_partition_label`.
+- **2026-12-24** `src/ddi.py` written ✅ (run with `.venv\Scripts\python.exe src/ddi.py [--map-fitz]`;
+  `--ckpt … --out …` exports softmax to `results/probs/ddi_*.npz`, same idea as `export_probs.py`).
+  Encoding: skin_tone 12/34/56 → G1/G2/G3 (`group_idx` as in `data.py`), y = 1 if malignant.
+  `DDIDataset` returns the same (img, y, group_idx, i) as `SkinDataset`, with the same eval transform.
+  The 3-class output is collapsed by `to_binary_probs` → [1 − p_mal, p_mal]. Files are matched by
+  name only, so Windows paths work (the official loader's bug is avoided).
+  **Disease check** (`results/tables/ddi_disease_map.csv`): exact names match Fitzpatrick17k for only
+  210 / 656 images (DDI uses finer names, e.g. melanocytic-nevi, squamous-cell-carcinoma-in-situ).
+  (1) DDI's "benign" includes **non-neoplastic** conditions (dermatomyositis, keloid, folliculitis,
+  eczema, verruca vulgaris, molluscum, abrasions …), so a 3-class evaluation on DDI is not possible
+  without manual relabelling. **Use the binary mapping** (non-neoplastic + benign vs malignant).
+  (2) **Actinic keratosis** (4 images) is *malignant* in Fitzpatrick17k but *benign* in DDI, a
+  label-definition mismatch; mention it if DDI malignant-vs-benign errors are discussed.
+- **2026-12-30** Full Fitzpatrick17k found on Kaggle (`asosenge/fitzpatrick17k`). 🔶 Not downloaded yet. From the
+  file list: the first 13,199 images (sorted by name) have none missing, and 3,131 / 3,131 shared with our Atlas
+  copies have the same byte size. `nazmusresan/fitzpatrick17k` was rejected: folder "background removed", 0 / 3,887 sizes match.
+  ❓ Check near-duplicates across splits before reporting final numbers.
+- **2026-12-30** **Decision (before any full-data result): use the 6 Fitzpatrick types only; the 3 merged groups are dropped.**
+  Replaces the 3-group choice in §2 for the full data; pre-defense results stay 3-group.
+  **Why:** (1) calibration images per type are now 590 / 961 / 661 / 556 / 307 / 127, so the "types too small" reason is gone;
+  (2) Lu et al. use 6 types; (3) type VI is only 29% of G3, so merging can hide it.
+  Exception: DDI only records 12 / 34 / 56, so it keeps 3 groups (defined inside `src/ddi.py`).
+  **Finding ✅:** the CSV's two skin-type labels (`fitzpatrick_scale`, `fitzpatrick_centaur`; 15,230 images with both) agree exactly on
+  47.9%, within one type on 91.0%, and on the 3 groups for 76.8%. Centaur is lighter on 39.8%, darker on 12.3%.
+  So call the label a *reference*, not truth. Idea: use the second label as real (not simulated) noise; ❓ check novelty.
+  **Code ✅:** `GROUPS` / `FITZ_TO_GROUP` in `src/data.py` now define I–VI, so splits, training, export and Mondrian follow.
+  `src/ita.py` tunes 5 cut-points instead of 2 (same answer as the old search when run on 3 groups).
+  The pre-defense 3-group splits and results need the old code (commit f77e116).
+  **To do:** plots and qualitative figures for 6 types, and a "neighbouring type" noise model.
+  **Where:** report Dataset + Method (grouping); paper motivation (label disagreement).

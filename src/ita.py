@@ -1,30 +1,3 @@
-"""ITA skin-tone estimation.
-
-    python src/ita.py                 # all usable images -> results/tables/ita_estimates.csv
-
-ITA (Individual Typology Angle), computed in CIELAB (D65):
-    ITA = atan2(L* - 50, b*) * 180 / pi
-(atan2 instead of atan(./b*) follows the correction discussed by Kalb et al.;
-for normal skin b* > 0 and both are identical.)
-
-Two estimators, both written for this project from the published descriptions
-(Kinyanjui et al. MICCAI 2020; Bevan & Atapour-Abarghouei 2022; Kalb et al. 2023).
-No code was copied from those repositories (Kalb et al. is CC BY-NC-ND).
-
-  patch : centre-crop to a square, take 8 small patches near the border (where
-          healthy skin usually is), ITA per patch, keep the MAX (lightest patch,
-          least likely to be lesion or shadow). This is the literature method.
-  skin  : YCrCb skin-colour mask (Chai & Ngan 1999 ranges) on the whole image,
-          drop very dark / saturated pixels, MEDIAN ITA over skin pixels.
-          Falls back to `patch` when fewer than 2% of pixels are skin.
-
-ITA -> Fitzpatrick type uses the Kinyanjui et al. thresholds
-    > 55: I | 41-55: II | 28-41: III | 19-28: IV | 10-19: V | <= 10: VI
-then I-II -> G1, III-IV -> G2, V-VI -> G3 (same grouping as the true labels).
-
-`tuned_cutpoints` additionally fits the two ITA cut-points (G1|G2, G2|G3) on the
-TRAIN split to best match the true groups: a best case for ITA.
-"""
 import argparse
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -35,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from data import FITZ_TO_GROUP, GROUP_TO_IDX  # noqa: E402
+from data import FITZ_TO_GROUP, GROUP_TO_IDX, GROUPS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -114,24 +87,31 @@ def process(path):
 
 
 # ----------------------------------------------------------------------------
-def group_from_ita(ita, cut_g1, cut_g2):
-    """ITA > cut_g1 -> G1 (0); cut_g2 < ITA <= cut_g1 -> G2 (1); else G3 (2)."""
-    ita = np.asarray(ita, dtype=float)
-    return np.where(ita > cut_g1, 0, np.where(ita > cut_g2, 1, 2))
+def group_from_ita(ita, cuts):
+    """Group index from decreasing ITA cut-points: ITA > cuts[0] -> 0 (lightest),
+    cuts[1] < ITA <= cuts[0] -> 1, ..., ITA <= cuts[-1] -> last group (darkest)."""
+    return (np.asarray(ita, dtype=float)[:, None] <= np.asarray(cuts)).sum(axis=1)
 
 
-def tuned_cutpoints(ita, true_group):
-    """Grid search the two cut-points maximizing balanced accuracy vs true groups."""
+def tuned_cutpoints(ita, true_group, n_groups):
+    """The n_groups - 1 whole-degree cut-points with the best balanced accuracy vs true
+    groups. Built one group at a time (dynamic programming), so the optimum is exact."""
     ita, true_group = np.asarray(ita), np.asarray(true_group)
-    grid = np.arange(-30, 80, 1.0)
-    best, best_cut = -1, None
-    for c1 in grid:
-        for c2 in grid[grid < c1]:
-            pred = group_from_ita(ita, c1, c2)
-            bacc = np.mean([(pred[true_group == g] == g).mean() for g in range(3)])
-            if bacc > best:
-                best, best_cut = bacc, (float(c1), float(c2))
-    return best_cut, best
+    grid = np.arange(79, -31, -1.0)                                 # high ITA (light) to low
+    # above[g, i] = share of group g with ITA > grid[i]
+    above = np.array([(ita[true_group == g][:, None] > grid).mean(axis=0)
+                      for g in range(n_groups)])
+    best, back = above[0], []                                       # group 0 lies above cut i
+    for g in range(1, n_groups - 1):                                # group g: cut j down to cut i
+        gain = np.where(np.arange(len(grid))[:, None] < np.arange(len(grid)),
+                        best[:, None] + above[g][None, :] - above[g][:, None], -np.inf)
+        back.append(gain.argmax(axis=0))
+        best = gain.max(axis=0)
+    total = best + 1 - above[-1]                                    # last group: at or below cut i
+    idx = [int(total.argmax())]
+    for b in reversed(back):
+        idx.append(int(b[idx[-1]]))
+    return [float(grid[i]) for i in reversed(idx)], float(total.max() / n_groups)
 
 
 def main():
@@ -159,9 +139,9 @@ def main():
         df[f"fitz_ita_{m}"] = df[f"ita_{m}"].map(ita_to_fitz)
         df[f"group_ita_{m}"] = df[f"fitz_ita_{m}"].map(FITZ_TO_GROUP).map(GROUP_TO_IDX)
         tr = df["split"] == "train"
-        (c1, c2), bacc = tuned_cutpoints(df.loc[tr, f"ita_{m}"], df.loc[tr, "group_idx"])
-        df[f"group_ita_{m}_tuned"] = group_from_ita(df[f"ita_{m}"], c1, c2)
-        print(f"{m}: tuned cut-points on train: G1 > {c1:.0f} >= G2 > {c2:.0f} >= G3 "
+        cuts, bacc = tuned_cutpoints(df.loc[tr, f"ita_{m}"], df.loc[tr, "group_idx"], len(GROUPS))
+        df[f"group_ita_{m}_tuned"] = group_from_ita(df[f"ita_{m}"], cuts)
+        print(f"{m}: tuned cut-points on train between types {'|'.join(GROUPS)}: {cuts} "
               f"(train balanced acc {bacc:.3f})")
 
     out = Path(args.out)

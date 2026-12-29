@@ -1,13 +1,3 @@
-"""Fitzpatrick17k metadata, skin-type grouping, stratified splits and Dataset.
-
-CLI (run after images are downloaded/resized):
-    python src/data.py --img-dir data/processed
-
-Creates data/splits/{train,val,cal,test}.csv and results/tables/dataset_stats.csv.
-Split: train 60% (of which 10% is held out as `val` for checkpoint selection),
-calibration 20%, test 20%, stratified by skin group x label, seed 42.
-`val` is carved from the training portion so cal/test never influence training.
-"""
 import argparse
 from pathlib import Path
 
@@ -18,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 LABELS = ["non-neoplastic", "benign", "malignant"]          # 3-class partition
 LABEL_TO_IDX = {l: i for i, l in enumerate(LABELS)}
-GROUPS = ["G1", "G2", "G3"]                                    # lighter / medium / darker
-FITZ_TO_GROUP = {1: "G1", 2: "G1", 3: "G2", 4: "G2", 5: "G3", 6: "G3"}
+GROUPS = ["I", "II", "III", "IV", "V", "VI"]                 # Fitzpatrick types, lightest to darkest
+FITZ_TO_GROUP = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI"}
 GROUP_TO_IDX = {g: i for i, g in enumerate(GROUPS)}
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -53,6 +43,7 @@ def load_metadata(csv_path, img_dir=None) -> pd.DataFrame:
 
 
 def make_splits(df: pd.DataFrame, seed: int = 42, val_frac_of_train: float = 0.1):
+    """train 54%, val 6%, cal 20%, test 20%; same mix of skin type and label in each."""
     strat = df["group"] + "_" + df["label"]
     train, rest = train_test_split(df, test_size=0.4, stratify=strat, random_state=seed)
     cal, test = train_test_split(rest, test_size=0.5,
